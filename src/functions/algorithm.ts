@@ -26,21 +26,100 @@ const MAIN_MAX = 50;
 const EURO_MIN = 1;
 const EURO_MAX = 12;
 
+const RECENT_TICKET_LIMIT = 20;
+const MAX_SHARED_MAIN_NUMBERS = 2;
+const GENERATION_ATTEMPTS = 60;
+
 const DISCLAIMER =
-  "This is for entertainment only. Past draws do NOT predict future ones. Every combination has exactly the same 1/139,838,160 jackpot chance. This suggestion uses historical patterns only as a heuristic - it has no mathematical advantage over random.";
+  "For fun only. Old draws do not predict the next one. Jackpot odds are about 1 in 140 million for every line, including this one.";
 
 const CLOSING =
-  "Play responsibly - the house edge means long-term expected value is negative.";
+  "Lotteries are built to take more money than they pay out. Only spend what you can afford to lose.";
 
 const STRATEGIES = [
-  { id: "balanced-frequency", label: "Balanced frequency mix" },
-  { id: "historical-shape", label: "Historical average shape" },
-  { id: "mild-hot-bias", label: "Mild hot bias + randomness" },
-  { id: "overdue-light-cold", label: "Overdue / light cold bias" },
-  { id: "random-constraints", label: "Pure random with constraints" },
+  { id: "balanced-frequency", label: "Mix of common and mid-range" },
+  { id: "historical-shape", label: "Looks like a typical draw" },
+  { id: "mild-hot-bias", label: "Favours numbers drawn often" },
+  { id: "overdue-light-cold", label: "Favours numbers not drawn lately" },
+  { id: "history-weighted-shape", label: "Weighted by past draws" },
 ] as const;
 
 type StrategyId = (typeof STRATEGIES)[number]["id"];
+type Strategy = (typeof STRATEGIES)[number];
+
+type RememberedTicket = {
+  numbers: number[];
+  starNumbers: number[];
+  key: string;
+};
+
+/** Session memory: cycle strategies and avoid near-duplicate tickets. */
+let strategyQueue: StrategyId[] = [];
+let strategyCursor = 0;
+const recentTickets: RememberedTicket[] = [];
+
+export const resetGenerationState = (): void => {
+  strategyQueue = [];
+  strategyCursor = 0;
+  recentTickets.length = 0;
+};
+
+const shuffleStrategyIds = (): StrategyId[] => {
+  const ids = STRATEGIES.map((strategy) => strategy.id);
+  for (let i = ids.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return ids;
+};
+
+const nextStrategy = (): Strategy => {
+  if (strategyCursor >= strategyQueue.length) {
+    strategyQueue = shuffleStrategyIds();
+    strategyCursor = 0;
+  }
+
+  const id = strategyQueue[strategyCursor];
+  strategyCursor += 1;
+  return STRATEGIES.find((strategy) => strategy.id === id) ?? STRATEGIES[0];
+};
+
+const ticketKey = (numbers: number[], starNumbers: number[]): string =>
+  `${[...numbers].sort((a, b) => a - b).join(",")}|${[...starNumbers]
+    .sort((a, b) => a - b)
+    .join(",")}`;
+
+const countShared = (left: number[], right: number[]): number => {
+  const rightSet = new Set(right);
+  return left.filter((value) => rightSet.has(value)).length;
+};
+
+const isTooSimilarToRecent = (
+  numbers: number[],
+  starNumbers: number[]
+): boolean => {
+  const key = ticketKey(numbers, starNumbers);
+
+  return recentTickets.some((previous) => {
+    if (previous.key === key) {
+      return true;
+    }
+
+    return countShared(numbers, previous.numbers) > MAX_SHARED_MAIN_NUMBERS;
+  });
+};
+
+const rememberTicket = (numbers: number[], starNumbers: number[]): void => {
+  recentTickets.unshift({
+    numbers: numbers.slice(),
+    starNumbers: starNumbers.slice(),
+    key: ticketKey(numbers, starNumbers),
+  });
+
+  if (recentTickets.length > RECENT_TICKET_LIMIT) {
+    recentTickets.length = RECENT_TICKET_LIMIT;
+  }
+};
 
 const normalizeDraws = (rawData: RawEuroJackpotDraw[]): EuroJackpotDraw[] =>
   rawData.map((draw) => ({
@@ -66,6 +145,29 @@ const range = (min: number, max: number): number[] =>
 
 const randomInt = (min: number, max: number): number =>
   Math.floor(Math.random() * (max - min + 1)) + min;
+
+/** Numbers that have appeared at least once in the historical record. */
+const historyPool = (
+  frequencyMap: Map<number, number>,
+  fallback: number[]
+): number[] => {
+  const seen = Array.from(frequencyMap.entries())
+    .filter(([, count]) => count > 0)
+    .map(([value]) => value)
+    .sort((a, b) => a - b);
+
+  return seen.length > 0 ? seen : fallback;
+};
+
+/**
+ * Weight by how often a number appeared. +1 smoothing keeps rare history
+ * numbers possible without treating never-seen values as equal to common ones
+ * when a caller passes a mixed pool.
+ */
+const historyWeight = (
+  frequencyMap: Map<number, number>,
+  value: number
+): number => (frequencyMap.get(value) || 0) + 1;
 
 const pickRandomUnique = (pool: number[], count: number): number[] => {
   if (count <= 0) {
@@ -93,7 +195,7 @@ const pickWeightedUnique = (
 
   while (selected.length < count && available.length > 0) {
     const totalWeight = available.reduce(
-      (sum, value) => sum + (frequencyMap.get(value) || 1),
+      (sum, value) => sum + historyWeight(frequencyMap, value),
       0
     );
 
@@ -107,7 +209,7 @@ const pickWeightedUnique = (
     let pickedIndex = 0;
 
     for (let i = 0; i < available.length; i += 1) {
-      roll -= frequencyMap.get(available[i]) || 1;
+      roll -= historyWeight(frequencyMap, available[i]);
       if (roll <= 0) {
         pickedIndex = i;
         break;
@@ -182,8 +284,15 @@ const buildStats = (draws: EuroJackpotDraw[]) => {
   const mainFrequency = buildFrequencyMap(draws, MAIN_MAX, "numbers");
   const euroFrequency = buildFrequencyMap(draws, EURO_MAX, "starNumbers");
 
-  const mainSortedByFrequency = sortByFrequency(mainFrequency);
-  const euroSortedByFrequency = sortByFrequency(euroFrequency);
+  const mainHistoryPool = historyPool(mainFrequency, allMainNumbers);
+  const euroHistoryPool = historyPool(euroFrequency, allEuroNumbers);
+
+  const mainSortedByFrequency = sortByFrequency(mainFrequency).filter(
+    (value) => (mainFrequency.get(value) || 0) > 0
+  );
+  const euroSortedByFrequency = sortByFrequency(euroFrequency).filter(
+    (value) => (euroFrequency.get(value) || 0) > 0
+  );
 
   const recentDraws = draws.slice(Math.max(0, draws.length - 100));
   const recentMainFrequency = buildFrequencyMap(
@@ -191,10 +300,23 @@ const buildStats = (draws: EuroJackpotDraw[]) => {
     MAIN_MAX,
     "numbers"
   );
-  const recentMainSortedByFrequency = sortByFrequency(recentMainFrequency);
+  const recentEuroFrequency = buildFrequencyMap(
+    recentDraws,
+    EURO_MAX,
+    "starNumbers"
+  );
+  const recentMainSortedByFrequency = sortByFrequency(
+    recentMainFrequency
+  ).filter((value) => (recentMainFrequency.get(value) || 0) > 0);
 
-  const mainOverdueSorted = buildOverdueList(draws, MAIN_MAX, "numbers");
-  const euroOverdueSorted = buildOverdueList(draws, EURO_MAX, "starNumbers");
+  const mainOverdueSorted = buildOverdueList(draws, MAIN_MAX, "numbers").filter(
+    (value) => (mainFrequency.get(value) || 0) > 0
+  );
+  const euroOverdueSorted = buildOverdueList(
+    draws,
+    EURO_MAX,
+    "starNumbers"
+  ).filter((value) => (euroFrequency.get(value) || 0) > 0);
 
   const averageMainSum =
     draws.length > 0
@@ -205,8 +327,12 @@ const buildStats = (draws: EuroJackpotDraw[]) => {
   return {
     allMainNumbers,
     allEuroNumbers,
+    mainHistoryPool,
+    euroHistoryPool,
     mainFrequency,
     euroFrequency,
+    recentMainFrequency,
+    recentEuroFrequency,
     mainSortedByFrequency,
     euroSortedByFrequency,
     recentMainSortedByFrequency,
@@ -216,22 +342,20 @@ const buildStats = (draws: EuroJackpotDraw[]) => {
   };
 };
 
-const pickEuroNumbers = (
-  stats: ReturnType<typeof buildStats>,
-  strategy: StrategyId
-): number[] => {
+type Stats = ReturnType<typeof buildStats>;
+
+const pickEuroNumbers = (stats: Stats, strategy: StrategyId): number[] => {
   const hot = stats.euroSortedByFrequency.slice(0, 6);
   const mid = stats.euroSortedByFrequency.slice(4, 10);
   const overdue = stats.euroOverdueSorted.slice(0, 4);
+  const history = stats.euroHistoryPool;
 
   switch (strategy) {
     case "balanced-frequency": {
       const first = pickWeightedUnique(hot, stats.euroFrequency, 1)[0];
       const pool = mid.filter((value) => value !== first);
       const second = pickWeightedUnique(
-        pool.length > 0
-          ? pool
-          : stats.allEuroNumbers.filter((v) => v !== first),
+        pool.length > 0 ? pool : history.filter((value) => value !== first),
         stats.euroFrequency,
         1
       )[0];
@@ -245,7 +369,7 @@ const pickEuroNumbers = (
       const second = pickWeightedUnique(
         secondaryPool.length > 0
           ? secondaryPool
-          : stats.allEuroNumbers.filter((value) => value !== first),
+          : history.filter((value) => value !== first),
         stats.euroFrequency,
         1
       )[0];
@@ -255,22 +379,21 @@ const pickEuroNumbers = (
       const first = pickRandomUnique(overdue, 1)[0];
       const pool = hot.filter((value) => value !== first);
       const second = pickWeightedUnique(
-        pool.length > 0
-          ? pool
-          : stats.allEuroNumbers.filter((v) => v !== first),
+        pool.length > 0 ? pool : history.filter((value) => value !== first),
         stats.euroFrequency,
         1
       )[0];
       return [first, second].sort((a, b) => a - b);
     }
     case "historical-shape":
-    case "random-constraints":
+      return pickWeightedUnique(history, stats.recentEuroFrequency, 2).sort(
+        (a, b) => a - b
+      );
+    case "history-weighted-shape":
     default:
-      return pickWeightedUnique(
-        stats.allEuroNumbers,
-        stats.euroFrequency,
-        2
-      ).sort((a, b) => a - b);
+      return pickWeightedUnique(history, stats.euroFrequency, 2).sort(
+        (a, b) => a - b
+      );
   }
 };
 
@@ -288,9 +411,7 @@ const attemptWithConstraints = (
   return null;
 };
 
-const pickBalancedFrequency = (
-  stats: ReturnType<typeof buildStats>
-): number[] => {
+const pickBalancedFrequency = (stats: Stats): number[] => {
   const hot = stats.recentMainSortedByFrequency.slice(0, 15);
   const cold = stats.mainSortedByFrequency.slice(-10);
   const mid = stats.mainSortedByFrequency.filter(
@@ -298,28 +419,30 @@ const pickBalancedFrequency = (
   );
 
   const hotCount = randomInt(2, 3);
-  const hotPicks = pickWeightedUnique(hot, stats.mainFrequency, hotCount);
+  const hotPicks = pickWeightedUnique(hot, stats.recentMainFrequency, hotCount);
   const midPool = mid.filter((value) => !hotPicks.includes(value));
   const fallbackPool = stats.mainSortedByFrequency.filter(
     (value) => !hotPicks.includes(value) && !cold.includes(value)
   );
-  const midPicks = pickRandomUnique(
-    midPool.length >= 5 - hotCount ? midPool : fallbackPool,
+  const fillPool = midPool.length >= 5 - hotCount ? midPool : fallbackPool;
+  const midPicks = pickWeightedUnique(
+    fillPool,
+    stats.mainFrequency,
     5 - hotCount
   );
 
   return [...hotPicks, ...midPicks];
 };
 
-const pickHistoricalShape = (
-  stats: ReturnType<typeof buildStats>
-): number[] => {
+/** History-weighted picks constrained to a typical past-draw shape. */
+const pickHistoricalShape = (stats: Stats): number[] => {
   const minSum = Math.max(120, Math.floor(stats.averageMainSum - 15));
   const maxSum = Math.min(150, Math.ceil(stats.averageMainSum + 15));
+  const pool = stats.mainHistoryPool;
 
   const candidate = attemptWithConstraints(
     600,
-    () => pickRandomUnique(stats.allMainNumbers, 5),
+    () => pickWeightedUnique(pool, stats.mainFrequency, 5),
     (numbers) => {
       const sum = sumNumbers(numbers);
       const oddCount = countOdds(numbers);
@@ -336,24 +459,31 @@ const pickHistoricalShape = (
     }
   );
 
-  return candidate ?? pickRandomUnique(stats.allMainNumbers, 5);
+  return candidate ?? pickWeightedUnique(pool, stats.mainFrequency, 5);
 };
 
-const pickMildHotBias = (stats: ReturnType<typeof buildStats>): number[] => {
+const pickMildHotBias = (stats: Stats): number[] => {
   const hot = stats.mainSortedByFrequency.slice(0, 15);
   const hotCount = randomInt(3, 4);
   const hotPicks = pickWeightedUnique(hot, stats.mainFrequency, hotCount);
-  const remaining = stats.allMainNumbers.filter(
+
+  // Fillers stay history-sourced: mid-frequency band, weighted by past counts.
+  const fillerPool = stats.mainSortedByFrequency
+    .slice(10, 40)
+    .filter((value) => !hotPicks.includes(value));
+  const fallback = stats.mainHistoryPool.filter(
     (value) => !hotPicks.includes(value)
   );
-  const rest = pickRandomUnique(remaining, 5 - hotCount);
+  const rest = pickWeightedUnique(
+    fillerPool.length >= 5 - hotCount ? fillerPool : fallback,
+    stats.mainFrequency,
+    5 - hotCount
+  );
 
   return [...hotPicks, ...rest];
 };
 
-const pickOverdueLightCold = (
-  stats: ReturnType<typeof buildStats>
-): number[] => {
+const pickOverdueLightCold = (stats: Stats): number[] => {
   const overdue = stats.mainOverdueSorted.slice(0, 15);
   const hot = stats.mainSortedByFrequency.slice(0, 12);
   const overdueCount = randomInt(3, 4);
@@ -362,7 +492,7 @@ const pickOverdueLightCold = (
   const hotPicks = pickWeightedUnique(
     hotPool.length > 0
       ? hotPool
-      : stats.allMainNumbers.filter((value) => !overduePicks.includes(value)),
+      : stats.mainHistoryPool.filter((value) => !overduePicks.includes(value)),
     stats.mainFrequency,
     5 - overdueCount
   );
@@ -370,15 +500,15 @@ const pickOverdueLightCold = (
   return [...overduePicks, ...hotPicks];
 };
 
-const pickRandomWithConstraints = (
-  stats: ReturnType<typeof buildStats>
-): number[] => {
+/** Weighted by full-history frequency, with light shape constraints. */
+const pickHistoryWeightedShape = (stats: Stats): number[] => {
   const minSum = Math.max(110, Math.floor(stats.averageMainSum - 30));
   const maxSum = Math.min(170, Math.ceil(stats.averageMainSum + 30));
+  const pool = stats.mainHistoryPool;
 
   const candidate = attemptWithConstraints(
     600,
-    () => pickRandomUnique(stats.allMainNumbers, 5),
+    () => pickWeightedUnique(pool, stats.mainFrequency, 5),
     (numbers) => {
       const sum = sumNumbers(numbers);
       const oddCount = countOdds(numbers);
@@ -395,13 +525,13 @@ const pickRandomWithConstraints = (
     }
   );
 
-  return candidate ?? pickRandomUnique(stats.allMainNumbers, 5);
+  return candidate ?? pickWeightedUnique(pool, stats.mainFrequency, 5);
 };
 
 const buildRationale = (
   strategy: StrategyId,
   numbers: number[],
-  stats: ReturnType<typeof buildStats>
+  stats: Stats
 ): string => {
   const sortedNumbers = numbers.slice().sort((a, b) => a - b);
   const sum = sumNumbers(sortedNumbers);
@@ -420,19 +550,53 @@ const buildRationale = (
 
   switch (strategy) {
     case "balanced-frequency":
-      return `Balanced mix with some frequently drawn mains${hotText}, ${oddCount} odd and ${
+      return `A few numbers that showed up a lot lately${hotText}, filled out with middling ones from older results. ${oddCount} odd, ${
         sortedNumbers.length - oddCount
-      } even, and a sum of ${sum}.`;
+      } even. Total ${sum}.`;
     case "historical-shape":
-      return `Built to match a typical draw shape: sum ${sum}, ${oddCount} odd, and a low/high split of ${lowCount}/${highCount}.`;
+      return `Picked from past results so the line looks ordinary: total ${sum}, ${oddCount} odd, ${lowCount} low and ${highCount} high.`;
     case "mild-hot-bias":
-      return `Leans slightly toward historically frequent mains${hotText} with random fillers for variety. Sum ${sum} with ${oddCount} odd.`;
+      return `Mostly numbers that have come up often${hotText}. The rest come from less common past results. Total ${sum}, ${oddCount} odd.`;
     case "overdue-light-cold":
-      return `Includes a few overdue mains${overdueText} plus some hot numbers${hotText} to avoid extremes. Sum ${sum}.`;
-    case "random-constraints":
+      return `Mostly numbers that have been quiet lately${overdueText}, plus a few frequent ones${hotText}. Total ${sum}.`;
+    case "history-weighted-shape":
     default:
-      return `Uniform random with light constraints to avoid extreme all-low/all-high or all-odd/all-even patterns. Sum ${sum} with ${oddCount} odd.`;
+      return `Each main number was more likely if it has appeared more often in past draws. Total ${sum}, ${oddCount} odd.`;
   }
+};
+
+const pickMainNumbers = (stats: Stats, strategyId: StrategyId): number[] => {
+  switch (strategyId) {
+    case "balanced-frequency":
+      return pickBalancedFrequency(stats);
+    case "historical-shape":
+      return pickHistoricalShape(stats);
+    case "mild-hot-bias":
+      return pickMildHotBias(stats);
+    case "overdue-light-cold":
+      return pickOverdueLightCold(stats);
+    case "history-weighted-shape":
+    default:
+      return pickHistoryWeightedShape(stats);
+  }
+};
+
+const buildTicketOnce = (stats: Stats, strategy: Strategy): GeneratedTicket => {
+  const numbers = pickMainNumbers(stats, strategy.id)
+    .slice()
+    .sort((a, b) => a - b);
+  const starNumbers = pickEuroNumbers(stats, strategy.id)
+    .slice()
+    .sort((a, b) => a - b);
+
+  return {
+    numbers,
+    starNumbers,
+    strategy: strategy.label,
+    rationale: buildRationale(strategy.id, numbers, stats),
+    disclaimer: DISCLAIMER,
+    closing: CLOSING,
+  };
 };
 
 export const generateTicket = (
@@ -440,42 +604,33 @@ export const generateTicket = (
 ): GeneratedTicket => {
   const pastData = normalizeDraws(rawData);
   const stats = buildStats(pastData);
-  const strategy = STRATEGIES[Math.floor(Math.random() * STRATEGIES.length)];
+  const strategy = nextStrategy();
 
-  let numbers: number[] = [];
+  let bestTicket: GeneratedTicket | null = null;
+  let bestOverlap = Number.POSITIVE_INFINITY;
 
-  switch (strategy.id) {
-    case "balanced-frequency":
-      numbers = pickBalancedFrequency(stats);
-      break;
-    case "historical-shape":
-      numbers = pickHistoricalShape(stats);
-      break;
-    case "mild-hot-bias":
-      numbers = pickMildHotBias(stats);
-      break;
-    case "overdue-light-cold":
-      numbers = pickOverdueLightCold(stats);
-      break;
-    case "random-constraints":
-    default:
-      numbers = pickRandomWithConstraints(stats);
-      break;
+  for (let attempt = 0; attempt < GENERATION_ATTEMPTS; attempt += 1) {
+    const ticket = buildTicketOnce(stats, strategy);
+    const overlap = recentTickets.reduce(
+      (max, previous) =>
+        Math.max(max, countShared(ticket.numbers, previous.numbers)),
+      0
+    );
+
+    if (!bestTicket || overlap < bestOverlap) {
+      bestOverlap = overlap;
+      bestTicket = ticket;
+    }
+
+    if (!isTooSimilarToRecent(ticket.numbers, ticket.starNumbers)) {
+      rememberTicket(ticket.numbers, ticket.starNumbers);
+      return ticket;
+    }
   }
 
-  const starNumbers = pickEuroNumbers(stats, strategy.id);
-
-  const sortedNumbers = numbers.slice().sort((a, b) => a - b);
-  const sortedStars = starNumbers.slice().sort((a, b) => a - b);
-
-  return {
-    numbers: sortedNumbers,
-    starNumbers: sortedStars,
-    strategy: strategy.label,
-    rationale: buildRationale(strategy.id, sortedNumbers, stats),
-    disclaimer: DISCLAIMER,
-    closing: CLOSING,
-  };
+  const fallback = bestTicket as GeneratedTicket;
+  rememberTicket(fallback.numbers, fallback.starNumbers);
+  return fallback;
 };
 
 const typedEuroJackpotData: RawEuroJackpotDraw[] = euroJackpotData;

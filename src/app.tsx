@@ -2,78 +2,62 @@ import { useState } from "preact/hooks";
 import { initialTicket, generateTicket } from "./functions/algorithm";
 import euroJackpotData from "../eurojackpot_data.json";
 
-import { Copyright } from "./components/Copyright";
-
 export const App = () => {
   const [data, setData] = useState(initialTicket);
+  const [generation, setGeneration] = useState(0);
 
-  const { numbers, starNumbers, strategy, rationale, disclaimer, closing } =
-    data;
+  const { numbers, starNumbers, rationale } = data;
 
   const fetchNumbers = () => {
-    const updatedData = generateTicket(euroJackpotData);
-    setData(updatedData);
+    setData(generateTicket(euroJackpotData));
+    setGeneration((value) => value + 1);
   };
 
   const formatNumber = (value: number) => value.toString().padStart(2, "0");
 
   return (
     <main className="app">
-      <section className="disclaimer-banner">
-        <p>{disclaimer}</p>
-      </section>
-
-      <header className="hero">
-        <p className="eyebrow">EuroJackpot 2026</p>
-        <h1>One Ticket. Clear Odds.</h1>
-        <p className="subhead">
-          A single, varied suggestion each click. No promises, no tricks.
-        </p>
-      </header>
-
-      <section className="ticket-card">
-        <div className="ticket-header">
-          <div>
-            <p className="label">Generated Ticket</p>
-            <p className="strategy-pill">Strategy: {strategy}</p>
+      <section
+        className="ticket"
+        aria-live="polite"
+        aria-atomic="true"
+        aria-label="Suggested numbers"
+      >
+        <div className="ticket__rows" key={generation}>
+          <div className="numbers-group">
+            <h2>Main · 1 to 50</h2>
+            <ol className="balls balls--main">
+              {numbers.map((number, index) => (
+                <li key={`main-${generation}-${index}-${number}`}>
+                  <span className="visually-hidden">Main number </span>
+                  {formatNumber(number)}
+                </li>
+              ))}
+            </ol>
           </div>
-          <button className="generate" onClick={fetchNumbers}>
-            Generate
-          </button>
+
+          <div className="numbers-group">
+            <h2>Euro · 1 to 12</h2>
+            <ol className="balls balls--euro">
+              {starNumbers.map((number, index) => (
+                <li key={`euro-${generation}-${index}-${number}`}>
+                  <span className="visually-hidden">Euro number </span>
+                  {formatNumber(number)}
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
 
-        <div className="numbers-grid">
-          <div className="numbers-group">
-            <h2>Main numbers</h2>
-            <ul className="numbers-list main">
-              {numbers.map((number) => (
-                <li key={number}>{formatNumber(number)}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="numbers-group">
-            <h2>Euro numbers</h2>
-            <ul className="numbers-list euro">
-              {starNumbers.map((number) => (
-                <li key={number}>{formatNumber(number)}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
+        <button type="button" className="generate" onClick={fetchNumbers}>
+          New numbers
+        </button>
 
-      <section className="insights">
-        <article className="insight-card">
-          <h3>Why this set</h3>
+        <div className="note">
+          <h2>How these were picked</h2>
           <p>{rationale}</p>
-        </article>
-        <article className="insight-card">
-          <h3>Responsible play</h3>
-          <p>{closing}</p>
-        </article>
+        </div>
       </section>
-
-      <Copyright />
     </main>
   );
 };
