@@ -58,9 +58,15 @@ export const App = () => {
         <div className="note">
           <h2>How these were picked</h2>
           <p>{rationale}</p>
-          <p className="note__disclaimer">{disclaimer}</p>
-          <p className="note__closing">{closing}</p>
         </div>
+
+        <details className="disclaimer">
+          <summary>For fun only · 1 in 139,838,160 odds</summary>
+          <div className="disclaimer__body">
+            <p>{disclaimer}</p>
+            <p>{closing}</p>
+          </div>
+        </details>
       </section>
     </main>
   );

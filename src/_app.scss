@@ -148,11 +148,65 @@ main.app {
     margin-inline: auto;
     max-width: 48ch;
   }
+}
 
-  .note__disclaimer,
-  .note__closing {
+.disclaimer {
+  width: 100%;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--text-muted);
     font-size: 0.8125rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: color var(--duration) var(--ease-out);
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::after {
+      content: "";
+      width: 0.4rem;
+      height: 0.4rem;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(45deg) translateY(-1px);
+      transition: transform var(--duration) var(--ease-out);
+    }
+
+    &:hover {
+      color: var(--text-secondary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+  }
+
+  &[open] summary::after {
+    transform: rotate(-135deg) translateY(-1px);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+
+    p {
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+      margin-inline: auto;
+      max-width: 46ch;
+    }
   }
 }
 

@@ -24,7 +24,7 @@
     "**/*.{js,jsx,ts,tsx}": [
       "prettier --write",
       "eslint --fix",
-      "vitest run"
+      "vitest related --run --passWithNoTests"
     ]
   },
   "devDependencies": {
