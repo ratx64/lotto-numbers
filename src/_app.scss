@@ -148,6 +148,12 @@ main.app {
     margin-inline: auto;
     max-width: 48ch;
   }
+
+  .note__disclaimer,
+  .note__closing {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
 }
 
 @media (min-width: 40rem) {

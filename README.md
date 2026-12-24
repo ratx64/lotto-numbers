@@ -1,64 +1,48 @@
 # Lotto Numbers
 
-The "Lotto Numbers" project is a repository designed to generate a single suggested EuroJackpot ticket per click. It combines a lightweight heuristic algorithm with historical data retrieval, enabling users to generate and explore varied number combinations without implying any predictive advantage.
-<br><br>
+A lightweight web application that suggests one EuroJackpot ticket (5 main numbers from 1–50 and 2 Euro numbers from 1–12) per click. It rotates through a uniform random quick pick and five lightweight history-based heuristics using a bundled historical draw archive, without implying any predictive advantage.
 
-![github preview image](./public/github-preview.webp)
+![App preview](./public/github-preview.webp)
 
 ## Usage
 
-To use this repository, follow these steps:
+1. Clone the repository.
+2. Install dependencies with `npm ci` (or `npm install`).
+3. Start the dev server with `npm run dev` and open `http://localhost:5173`.
+4. Run `npm run build` to type-check and build the production bundle in `dist/`.
+5. Run `npm test` (or `npm run coverage`), `npm run lint`, and `npm run typecheck` to verify changes.
 
-1. Clone the repository to your local machine.
-2. Install the dependencies by running the command `npm install`.
-3. Run the development server using `npm run dev`.
-4. Open your web browser and navigate to `http://localhost:5173` to view the application.
+### Refreshing Historical Data
 
-To refresh the historical dataset used by the generator, run `python pastResults.py` to regenerate `eurojackpot_data.csv` and `eurojackpot_data.json`.
+The web app runs entirely offline using the statically bundled `eurojackpot_data.json`. To incrementally fetch newer draws into `eurojackpot_data.csv` and `eurojackpot_data.json`:
 
-## Features
+```bash
+pip install -r requirements.txt
+python pastResults.py
+```
 
-- Generates one suggested EuroJackpot ticket per click using rotating, lightweight heuristics.
-- Fetches past EuroJackpot data for reference.
-- Provides a user interface to view the generated numbers and star numbers.
-- Includes clear probability disclaimers and a short rationale for each suggestion.
-- Allows generating new suggestions on demand.
+Pass `--full` to re-fetch the entire archive from `2012-03-23`. Note that official lottery archives may be subject to operator Terms of Use and database rights.
 
-To automate testing and guarantee a consistent coding style, this repository utilizes the following tools:
+## How Tickets Are Generated
 
-- [Husky](https://www.npmjs.com/package/husky): A Git hook manager that allows running scripts before committing or pushing code changes.
-- [lint-staged](https://www.npmjs.com/package/lint-staged): A tool that runs linters on staged files, allowing you to check and format code changes before they are committed.
-- [Vitest](https://www.npmjs.com/package/vitest): A fast and lightweight test runner for JavaScript and TypeScript projects.
-- [ESLint](https://eslint.org/): A pluggable linting utility for JavaScript and TypeScript that helps identify and enforce coding style and best practices.
-- [Prettier](https://prettier.io/): An opinionated code formatter that automatically formats code according to a predefined style guide.
+- Generates one valid 5+2 EuroJackpot ticket per click using Web Crypto (`crypto.getRandomValues`) with rejection sampling (no `Math.random()` and no modulo bias).
+- Rotates through six methods per cycle (shuffled in memory per session; no `localStorage` or clock dependency):
+  - **Uniform random quick pick** (full uniform support across all 139,838,160 combinations)
+  - **Mix of common and mid-range**
+  - **Looks like a typical draw**
+  - **Favours numbers drawn often**
+  - **Favours numbers not drawn lately**
+  - **Weighted by past draws**
+- Computes Euro-number frequencies strictly from the modern 2-of-12 rule era (starting `2022-03-25`) so Euro numbers 11 and 12 are not penalized by older 2-of-8 and 2-of-10 draws.
+- Avoids repeating identical tickets or sharing more than 2 main numbers across the last 20 tickets in a session.
+- **Odds & prize-sharing notice:** Every valid EuroJackpot line has exact jackpot odds of **1 in 139,838,160** (overall any-prize odds: ~1 in 31.83). History-weighted methods do not improve winning odds; they skew ticket selections away from uniform and increase co-winner prize-sharing risk among users of the same dataset.
 
-## Dependencies
+## Tooling & Dependencies
 
-- [million](https://www.npmjs.com/package/million)
-- [preact](https://www.npmjs.com/package/preact)
-- [react](https://www.npmjs.com/package/react)
-- [react-dom](https://www.npmjs.com/package/react-dom)
-- axios@^1.4.0
-- million@^2.4.4
-- preact@^10.13.2
-- react@^18.2.0
-- react-dom@^18.2.0
-
-## Development Dependencies
-
-- [@preact/preset-vite](https://www.npmjs.com/package/@preact/preset-vite) - Preact preset for Vite.
-- [sass](https://www.npmjs.com/package/sass) - CSS preprocessor.
-- [sass-loader](https://www.npmjs.com/package/sass-loader) - Sass loader for webpack.
-- [typescript](https://www.npmjs.com/package/typescript) - Typed JavaScript at Any Scale.
-- [vite](https://www.npmjs.com/package/vite) - Next Generation Frontend Tooling.
-- vitest@^0.32.0
-- @typescript-eslint/eslint-plugin@^5.59.11
-- @typescript-eslint/parser@^5.59.11
-- @vitest/coverage-v8@^0.32.0
-- eslint@^8.42.0
+- **Runtime:** [Preact](https://preactjs.com/) (`preact`)
+- **Build & QA:** [Vite](https://vite.dev/), [TypeScript](https://www.typescriptlang.org/), [Sass](https://sass-lang.com/), [Vitest](https://vitest.dev/) + `@vitest/coverage-v8`, [ESLint](https://eslint.org/) + `typescript-eslint`, [Prettier](https://prettier.io/), [Husky](https://typicode.github.io/husky/), and [lint-staged](https://github.com/lint-staged/lint-staged)
+- **Data script:** Python 3.10+ with `requests` and `tzdata` (see `requirements.txt`)
 
 ## License
 
-This repository is public and the code is available under an open-source license.
-
-© 2024 Your Mom. All rights reserved.
+This repository is licensed under the [MIT License](./LICENSE).

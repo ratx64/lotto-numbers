@@ -46,7 +46,7 @@ describe("generateTicket", () => {
     expect(ticket.starNumbers.every((n) => n >= 1 && n <= 12)).toBe(true);
     expect(ticket.numbers).toEqual([...ticket.numbers].sort((a, b) => a - b));
     expect(ticket.starNumbers).toEqual(
-      [...ticket.starNumbers].sort((a, b) => a - b)
+      [...ticket.starNumbers].sort((a, b) => a - b),
     );
   });
 

@@ -1,12 +1,12 @@
 import { useState } from "preact/hooks";
-import { initialTicket, generateTicket } from "./functions/algorithm";
+import { generateTicket } from "./functions/algorithm";
 import euroJackpotData from "../eurojackpot_data.json";
 
 export const App = () => {
-  const [data, setData] = useState(initialTicket);
+  const [data, setData] = useState(() => generateTicket(euroJackpotData));
   const [generation, setGeneration] = useState(0);
 
-  const { numbers, starNumbers, rationale } = data;
+  const { numbers, starNumbers, rationale, disclaimer, closing } = data;
 
   const fetchNumbers = () => {
     setData(generateTicket(euroJackpotData));
@@ -23,6 +23,8 @@ export const App = () => {
         aria-atomic="true"
         aria-label="Suggested numbers"
       >
+        <h1 className="visually-hidden">EuroJackpot number suggestion</h1>
+
         <div className="ticket__rows" key={generation}>
           <div className="numbers-group">
             <h2>Main · 1 to 50</h2>
@@ -56,6 +58,8 @@ export const App = () => {
         <div className="note">
           <h2>How these were picked</h2>
           <p>{rationale}</p>
+          <p className="note__disclaimer">{disclaimer}</p>
+          <p className="note__closing">{closing}</p>
         </div>
       </section>
     </main>
