@@ -37,7 +37,7 @@ API_URL_TEMPLATE = (
     "?client=jsn&gruppe=ZahlenUndQuoten&ewGewsum=ja&historie=ja"
     "&spielart=EJ&adg=ja&lang=en&datum={draw_date}"
 )
-USER_AGENT = "lotto-numbers-dataset-updater/1.0 (+https://github.com/hambergjesse/lotto-numbers)"
+USER_AGENT = "lotto-numbers-dataset-updater/1.0 (+https://github.com/ratx64/lotto-numbers)"
 DEFAULT_OUTPUT_CSV = Path("eurojackpot_data.csv")
 DEFAULT_OUTPUT_JSON = Path("eurojackpot_data.json")
 
