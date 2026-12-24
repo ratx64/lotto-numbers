@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import euroJackpotData from "../../../eurojackpot_data.json";
-import { generateTicket, resetGenerationState } from "../algorithm";
+import {
+  formatTicketForCopy,
+  generateTicket,
+  resetGenerationState,
+} from "../algorithm";
 
 describe("audit regression tests: generator invariants & edge cases", () => {
   beforeEach(() => {
@@ -82,6 +86,20 @@ describe("audit regression tests: generator invariants & edge cases", () => {
     }
     expect(firstCycle.size).toBe(6);
     expect(firstCycle.has("Uniform random quick pick")).toBe(true);
+  });
+
+  it("formats generated numbers cleanly for clipboard copy", () => {
+    expect(formatTicketForCopy([4, 8, 15, 23, 42], [2, 11])).toBe(
+      "04 08 15 23 42 + 02 11",
+    );
+  });
+
+  it("uses plain-language rationale without dev jargon", () => {
+    for (let i = 0; i < 12; i += 1) {
+      const ticket = generateTicket(euroJackpotData);
+      expect(ticket.rationale).not.toMatch(/web crypto/i);
+      expect(ticket.disclaimer).not.toMatch(/history-weighted modes/i);
+    }
   });
 
   it("reaches cold-only main combinations via uniform random strategy", () => {

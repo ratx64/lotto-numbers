@@ -33,7 +33,7 @@ const GENERATION_ATTEMPTS = 60;
 const EURO_2OF12_START_DATE = "2022-03-25";
 
 const DISCLAIMER =
-  "For fun only. Old draws do not predict the next one. Jackpot odds are 1 in 139,838,160 for every line, including this one. History-weighted modes skew selections and increase prize-sharing risk among users without improving odds.";
+  "For fun only. Past draws do not predict the next one. Jackpot odds are 1 in 139,838,160 for every line, including this one. Lines based on past draws tend to cluster on popular numbers, increasing prize-sharing risk without improving your odds.";
 
 const CLOSING =
   "Lotteries are built to take more money than they pay out. Only spend what you can afford to lose.";
@@ -653,26 +653,25 @@ const buildRationale = (
   const hotHits = sortedNumbers.filter((value) => hotSet.has(value));
   const overdueHits = sortedNumbers.filter((value) => overdueSet.has(value));
 
-  const hotText = hotHits.length > 0 ? ` (${hotHits.join(", ")})` : "";
+  const pad = (value: number) => value.toString().padStart(2, "0");
+  const hotText = hotHits.length > 0 ? ` (${hotHits.map(pad).join(", ")})` : "";
   const overdueText =
-    overdueHits.length > 0 ? ` (${overdueHits.join(", ")})` : "";
+    overdueHits.length > 0 ? ` (${overdueHits.map(pad).join(", ")})` : "";
 
   switch (strategy) {
     case "uniform-random":
-      return `Picked uniformly at random across all 50 main numbers and 12 Euro numbers using Web Crypto. Total ${sum}, ${oddCount} odd.`;
+      return "Picked at random across all 50 main numbers and 12 Euro numbers, each with an equal chance.";
     case "balanced-frequency":
-      return `A few numbers that showed up a lot lately${hotText}, filled out with middling ones from older results. ${oddCount} odd, ${
-        sortedNumbers.length - oddCount
-      } even. Total ${sum}.`;
+      return `A few numbers that showed up often lately${hotText}, balanced with mid-range picks from past draws.`;
     case "historical-shape":
-      return `Picked from past results so the line looks ordinary: total ${sum}, ${oddCount} odd, ${lowCount} low and ${highCount} high.`;
+      return `Picked from past results so the 5 main numbers look typical: they add up to ${sum}, with ${oddCount} odd, ${lowCount} low, and ${highCount} high.`;
     case "mild-hot-bias":
-      return `Mostly numbers that have come up often${hotText}. The rest come from less common past results. Total ${sum}, ${oddCount} odd.`;
+      return `Mostly numbers that have come up often${hotText}, paired with less common picks from past draws.`;
     case "overdue-light-cold":
-      return `Mostly numbers that have been quiet lately${overdueText}, plus a few frequent ones${hotText}. Total ${sum}.`;
+      return `Mostly numbers that have been quiet lately${overdueText}, plus a few frequent picks${hotText}.`;
     case "history-weighted-shape":
     default:
-      return `Each main number was more likely if it has appeared more often in past draws. Total ${sum}, ${oddCount} odd.`;
+      return "Each main number was weighted by how often it appeared in past draws.";
   }
 };
 
@@ -753,3 +752,11 @@ const typedEuroJackpotData: RawEuroJackpotDraw[] = euroJackpotData;
 
 export const createInitialTicket = (): GeneratedTicket =>
   generateTicket(typedEuroJackpotData);
+
+export const formatTicketForCopy = (
+  numbers: number[],
+  starNumbers: number[],
+): string => {
+  const pad = (value: number) => value.toString().padStart(2, "0");
+  return `${numbers.map(pad).join(" ")} + ${starNumbers.map(pad).join(" ")}`;
+};

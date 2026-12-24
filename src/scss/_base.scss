@@ -32,31 +32,51 @@ input {
 :root {
   color-scheme: dark;
 
-  /* Tinted neutrals (cool ink, not pure gray/black) */
-  --page-bg: oklch(0.17 0.012 260);
-  --surface: oklch(0.22 0.014 260);
-  --surface-raised: oklch(0.26 0.016 260);
-  --border: oklch(0.38 0.02 260 / 0.55);
-  --border-strong: oklch(0.5 0.025 260 / 0.7);
+  /* Veikkaus EuroJackpot palette adapted for dark mode
+     Source tokens (.tds-llb): navy #151d37 / #272f49 / #2e3f60,
+     lilac #e2c9f8, star yellow #ffe271, mint CTA #34f88a, highlight #c40053 */
+  --page-bg: #0d1324;
+  --surface: #151d37;
+  --surface-raised: #202a48;
+  --surface-subtle: #11182e;
+  --header-tint: linear-gradient(
+    115deg,
+    rgba(226, 201, 248, 0.14) 0%,
+    rgba(226, 201, 248, 0.03) 62%,
+    transparent 100%
+  );
+  --border: #2e3f60;
+  --border-strong: #5c6f96;
 
-  --text-primary: oklch(0.96 0.01 260);
-  --text-secondary: oklch(0.78 0.02 260);
-  --text-muted: oklch(0.66 0.02 260);
+  --text-primary: #ebedf4;
+  --text-secondary: #c5cde0;
+  --text-muted: #98a4c2;
 
-  /* Single accent ≤10% of UI */
-  --accent: oklch(0.78 0.14 65);
-  --accent-hover: oklch(0.82 0.13 70);
-  --accent-ink: oklch(0.22 0.03 55);
-  --accent-soft: oklch(0.78 0.14 65 / 0.14);
+  /* Primary CTA: Veikkaus payment mint green */
+  --cta-bg: #34f88a;
+  --cta-hover: #53fb9c;
+  --cta-active: #32b77b;
+  --cta-ink: #151d37;
 
-  --focus-ring: oklch(0.78 0.14 65);
-  --danger-soft: oklch(0.72 0.12 25 / 0.12);
-  --danger-border: oklch(0.72 0.12 25 / 0.35);
-  --danger-text: oklch(0.88 0.06 50);
+  /* EuroJackpot star yellow & confirmation mint */
+  --accent: #ffe271;
+  --accent-ink: #151d37;
+  --confirm: #34f88a;
+  --confirm-soft: rgba(52, 248, 138, 0.14);
 
-  --ball-main-bg: oklch(0.3 0.02 260);
-  --ball-main-border: oklch(0.55 0.03 260 / 0.5);
-  --ball-main-text: var(--text-primary);
+  /* EuroJackpot lilac accent for focus, selection & Main ball rim */
+  --lilac: #e2c9f8;
+  --lilac-border: #b896e8;
+  --focus-ring: #e2c9f8;
+
+  /* Veikkaus highlight crimson adapted for dark surfaces */
+  --danger-soft: rgba(196, 0, 83, 0.22);
+  --danger-border: #f05a98;
+  --danger-text: #ffc2dc;
+
+  --ball-main-bg: #272f49;
+  --ball-main-border: var(--lilac-border);
+  --ball-main-text: #ebedf4;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -74,9 +94,7 @@ input {
   --space-9: 3rem;
   --space-10: 4rem;
 
-  --shadow-sm:
-    0 1px 0 oklch(0 0 0 / 0.2), 0 8px 24px oklch(0.1 0.02 260 / 0.35);
-  --content-width: 36rem;
+  --content-width: 33rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --duration: 160ms;
 
@@ -104,6 +122,11 @@ body {
   background: var(--page-bg);
   color: var(--text-secondary);
   overflow-x: hidden;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 h1,
